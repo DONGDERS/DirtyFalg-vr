@@ -115,6 +115,24 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private View acceptOverlay;
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        Context deCtx = newBase.createDeviceProtectedStorageContext();
+        String lang = CardLayoutStore.loadLanguage(deCtx);
+        java.util.Locale locale = "zh".equals(lang)
+                ? java.util.Locale.SIMPLIFIED_CHINESE
+                : java.util.Locale.ENGLISH;
+        android.content.res.Configuration config =
+                new android.content.res.Configuration(newBase.getResources().getConfiguration());
+        config.setLocale(locale);
+        super.attachBaseContext(newBase.createConfigurationContext(config));
+    }
+
+    private boolean isChinese() {
+        Context de = mDeCtx != null ? mDeCtx : createDeviceProtectedStorageContext();
+        return "zh".equals(CardLayoutStore.loadLanguage(de));
+    }
+
+    @Override
     public void report(String msg) {
         Log.i(TAG, msg.trim());
         // Forensics first, raw and unfiltered, line-synchronous on disk.
@@ -144,7 +162,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 // Strip hex file offsets: ".../libc.so+0x6e8b0" -> ".../libc.so"
                 t = t.replaceAll("\\+0x[0-9a-fA-F]+$", "");
                 t = stripHeader(t);
-                t = zhLine(t);
+                t = formatLogLine(t);
                 appendLog(t);
             }
             binding.outputScroll.post(() -> binding.outputScroll.fullScroll(View.FOCUS_DOWN));
@@ -217,28 +235,28 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // v4.0 renamed every marker and dropped the "env adopted" / "partitions set
         // ro" confirmations, so these steps are re-keyed to the new table.
         if (t.startsWith("kernel module: launching bootstrap")) {
-            setSeg2(0.14f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.14f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.startsWith("bootstrap: loading app preferences file")) {
-            setSeg2(0.28f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.28f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.startsWith("bootstrap: cloning zygote env")
                 || t.startsWith("bootstrap: WARNING - clone zygote env failed")) {
-            setSeg2(0.42f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.42f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.startsWith("bootstrap: setting partitions ro")
                 || t.startsWith("bootstrap: WARNING - set partitions ro failed")) {
-            setSeg2(0.57f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.57f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.startsWith("bootstrap: disabling ksu modules")) {
-            setSeg2(0.71f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.71f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.startsWith("bootstrap: starting SU daemon")) {
-            setSeg2(0.85f, "Verification", 0xFFFFFFFF);
+            setSeg2(0.85f, getString(R.string.status_verification), 0xFFFFFFFF);
         }
         if (t.equals("ksud start: SUCCESS")) {
             setSeg1(1f);
-            setSeg2(1f, "已验证", 0xFFFFFFFF);
+            setSeg2(1f, getString(R.string.status_verified), 0xFFFFFFFF);
         }
         if (exploitPhase.equals("cleanup") && t.startsWith("restoring")) {
             cleanupSteps++;
@@ -355,26 +373,23 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         }
     }
 
-    /** "=== setup ===" -> "准备阶段"; "=== exploit failed: x ===" ->
-     *  "提权失败". The raw protocol markers must stay byte-identical in the
-     *  source (driveProgress / state restore / log triage match them), only
-     *  the on-screen form is Chinese. */
-    private static String stripHeader(String t) {
+    /** Formats protocol section markers for display. Raw protocol markers stay
+     *  byte-identical in RunLog and driveProgress. */
+    private String stripHeader(String t) {
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("^===\\s*(.*?)\\s*===$").matcher(t);
         if (!m.matches()) return t;
         String h = m.group(1).toUpperCase();
-        // The native binary still prints "=== exploit (patching files) ===";
-        // the UI shows the short form.
+        boolean zh = isChinese();
         switch (h) {
-            case "SETUP":                    return "准备阶段";
+            case "SETUP":                    return zh ? "准备阶段" : "SETUP";
             case "EXPLOIT (PATCHING FILES)":
-            case "PATCHING":                 return "修补文件";
-            case "INIT":                     return "内核装载";
-            case "CLEANUP":                  return "清理恢复";
-            case "EXPLOIT SUCCESS":          return "提权成功";
+            case "PATCHING":                 return zh ? "修补文件" : "PATCHING";
+            case "INIT":                     return zh ? "内核装载" : "KERNEL INIT";
+            case "CLEANUP":                  return zh ? "清理恢复" : "CLEANUP";
+            case "EXPLOIT SUCCESS":          return zh ? "提权成功" : "EXPLOIT SUCCESS";
             default:
-                if (h.startsWith("EXPLOIT FAILED")) return "提权失败";
+                if (h.startsWith("EXPLOIT FAILED")) return zh ? "提权失败" : "EXPLOIT FAILED";
                 return h;
         }
     }
@@ -385,136 +400,163 @@ public class MainActivity extends AppCompatActivity implements IReporter {
      *  model-prefixed firmware token ("S931BXXU1AYB2") was redundant noise. */
     private static final String LOG_HEADER = "SYSTEM";
 
-    /** Raw protocol line -> Chinese on-screen line. Returns the input when
-     *  there is no mapping (device paths, hex offsets etc. stay as-is).
-     *  Display-only: RunLog keeps the raw English protocol lines so log
-     *  matching and pasted-log triage keep working. */
-    private static String zhLine(String t) {
+    /** Raw protocol line -> localized on-screen line. RunLog keeps the raw
+     *  English protocol lines so log matching and triage keep working. */
+    private String formatLogLine(String t) {
+        boolean zh = isChinese();
         switch (t) {
             case "libc++: loading custom module":
-                return "✓ 内核模块已装载";
+                return zh ? "✓ 内核模块已装载" : "✓ Kernel module loaded";
             case "kernel module: launching bootstrap":
-                return "✓ 模块启动引导程序";
+                return zh ? "✓ 模块启动引导程序" : "✓ Module launching bootstrap";
             case "bootstrap: loading app preferences file":
-                return "引导：读取应用配置";
+                return zh ? "引导：读取应用配置" : "bootstrap: loading app preferences";
             case "bootstrap: cloning zygote env":
-                return "引导：继承 zygote 环境";
+                return zh ? "引导：继承 zygote 环境" : "bootstrap: cloning zygote env";
             case "bootstrap: WARNING - clone zygote env failed":
-                return "⚠ 继承 zygote 环境失败（已跳过）";
+                return zh ? "⚠ 继承 zygote 环境失败（已跳过）" : "⚠ clone zygote env failed (skipped)";
             case "bootstrap: setting partitions ro":
-                return "引导：分区回只读";
+                return zh ? "引导：分区回只读" : "bootstrap: setting partitions ro";
             case "bootstrap: WARNING - set partitions ro failed":
-                return "⚠ 分区回只读失败（已跳过）";
+                return zh ? "⚠ 分区回只读失败（已跳过）" : "⚠ set partitions ro failed (skipped)";
             case "bootstrap: disabling ksu modules":
-                return "引导：停用 KernelSU 模块";
+                return zh ? "引导：停用 KernelSU 模块" : "bootstrap: disabling KernelSU modules";
             case "bootstrap: starting SU daemon":
-                return "引导：启动 SU 守护进程";
+                return zh ? "引导：启动 SU 守护进程" : "bootstrap: starting SU daemon";
             case "vr: sys_exit probe disarmed (funcs = NULL)":
-                return "✓ vr 防护已拆除";
+                return zh ? "✓ vr 防护已拆除" : "✓ vr probe disarmed";
             case "vr: W1c FAILED - tracepoint/offset mismatch, vr intact":
-                return "✗ vr 拆除失败：偏移不匹配，vr 防护仍生效";
+                return zh ? "✗ vr 拆除失败：偏移不匹配，vr 防护仍生效" : "✗ vr disarm failed: offset mismatch, vr intact";
             case "patch: DEVICE NOT VULNERABLE":
-                return "✗ 内核未受此漏洞影响（厂商已修补）";
+                return zh ? "✗ 内核未受此漏洞影响（厂商已修补）" : "✗ Kernel not vulnerable (patched by vendor)";
             case "vr: auto-resolve ok":
-                return "✓ vr 偏移已自动解析";
+                return zh ? "✓ vr 偏移已自动解析" : "✓ vr offset auto-resolved";
             case "vr: cfg patched (auto-resolve)":
-                return "✓ vr 配置已写入（自动解析模式）";
+                return zh ? "✓ vr 配置已写入（自动解析模式）" : "✓ vr config patched (auto-resolve)";
             case "vr funcs offset: auto-resolve (kernel BTF)":
-                return "vr 偏移：自动解析（内核 BTF）";
+                return zh ? "vr 偏移：自动解析（内核 BTF）" : "vr offset: auto-resolve (kernel BTF)";
             case "SYSTEM":
-                return "系统";
+                return zh ? "系统" : "SYSTEM";
         }
         if (t.startsWith("Using KMI:"))
-            return "匹配内核 KMI：" + t.substring("Using KMI:".length()).trim();
+            return zh ? "匹配内核 KMI：" + t.substring("Using KMI:".length()).trim() : t;
         if (t.startsWith("found ko_target:"))
-            return "定位目标文件：" + t.substring("found ko_target:".length()).trim();
+            return zh ? "定位目标文件：" + t.substring("found ko_target:".length()).trim() : t;
         if (t.startsWith("Triggering hook"))
-            return "触发钩子" + t.substring("Triggering hook".length());
+            return zh ? "触发钩子" + t.substring("Triggering hook".length()) : t;
         if (t.startsWith("vr: cfg patched, funcs offset "))
-            return "✓ vr 配置已写入（" + t.substring("vr: cfg patched, ".length()) + "）";
+            return zh
+                    ? "✓ vr 配置已写入（" + t.substring("vr: cfg patched, ".length()) + "）"
+                    : "✓ vr config patched (" + t.substring("vr: cfg patched, ".length()) + ")";
         if (t.startsWith("vr: WARNING - ko has no vr config slot"))
-            return "⚠ 模块内无 vr 配置槽，vr 拆除已跳过";
+            return zh ? "⚠ 模块内无 vr 配置槽，vr 拆除已跳过" : "⚠ no vr config slot in module, skipped";
         if (t.startsWith("restoring trampoline in "))
-            return "清理：恢复 " + t.substring("restoring trampoline in ".length());
+            return zh ? "清理：恢复 " + t.substring("restoring trampoline in ".length()) : t;
         if (t.startsWith("restoring shellcode in "))
-            return "清理：恢复 " + t.substring("restoring shellcode in ".length());
+            return zh ? "清理：恢复 " + t.substring("restoring shellcode in ".length()) : t;
         if (t.startsWith("patch: ") && t.contains("<- "))
-            return "修补文件：" + t.substring("patch: ".length());
+            return zh ? "修补文件：" + t.substring("patch: ".length()) : t;
         if (t.startsWith("patched ") && t.contains(" to "))
-            return "已写入 " + t.substring("patched ".length());
+            return zh ? "已写入 " + t.substring("patched ".length()) : t;
         if (t.startsWith("Finding symbol offsets for "))
-            return "解析符号偏移：" + t.substring("Finding symbol offsets for ".length());
+            return zh ? "解析符号偏移：" + t.substring("Finding symbol offsets for ".length()) : t;
         if (t.startsWith("device not vulnerable"))
-            return "✗ 内核未受此漏洞影响（厂商已修补）";
+            return zh ? "✗ 内核未受此漏洞影响（厂商已修补）" : "✗ Kernel not vulnerable (patched by vendor)";
         if (t.startsWith("Can't parse kernel version"))
-            return "✗ 无法识别内核版本（非 GKI 设备）";
+            return zh ? "✗ 无法识别内核版本（非 GKI 设备）" : "✗ Cannot parse kernel version (non-GKI device)";
         if (t.startsWith("Unsupported kernel "))
-            return "✗ 内核版本暂不支持：" + t.substring("Unsupported kernel ".length()).trim();
+            return zh
+                    ? "✗ 内核版本暂不支持：" + t.substring("Unsupported kernel ".length()).trim()
+                    : "✗ Unsupported kernel: " + t.substring("Unsupported kernel ".length()).trim();
         if (t.startsWith("patch: ") && t.contains(" patch failed"))
-            return "✗ 修补文件失败：" + t.substring("patch: ".length());
+            return zh
+                    ? "✗ 修补文件失败：" + t.substring("patch: ".length())
+                    : "✗ Patch failed: " + t.substring("patch: ".length());
         if (t.startsWith("failed to find offsets for "))
-            return "✗ 解析符号偏移失败：" + t.substring("failed to find offsets for ".length());
-        if (t.endsWith(" already patched"))
-            return "目标已是修补状态（跳过）：" + t.substring(0, t.length() - " already patched".length());
+            return zh
+                    ? "✗ 解析符号偏移失败：" + t.substring("failed to find offsets for ".length())
+                    : "✗ Symbol lookup failed: " + t.substring("failed to find offsets for ".length());
+        if (t.endsWith(" already patched")) {
+            String target = t.substring(0, t.length() - " already patched".length());
+            return zh ? "目标已是修补状态（跳过）：" + target : "Already patched (skipped): " + target;
+        }
         return t;
     }
 
-    /** Raw "ERROR - <reason>" text -> Chinese one-line cause. */
-    private static String zhFailReason(String raw) {
+    /** Raw "ERROR - <reason>" text -> localized one-line cause. */
+    private String formatFailReason(String raw) {
+        boolean zh = isChinese();
         String r = raw == null ? "" : raw.trim();
         if (r.contains("no SU manager selected"))
-            return "未选择 SU 管理器";
+            return zh ? "未选择 SU 管理器" : "No SU manager selected";
         if (r.contains("no longer installed") || r.contains("has no libksud.so")
                 || r.contains("no usable ksud binary"))
-            return "所选 SU 管理器不可用（已卸载，或找不到可用的 ksud）";
+            return zh ? "所选 SU 管理器不可用（已卸载，或找不到可用的 ksud）"
+                    : "Selected SU manager unavailable (uninstalled or missing usable ksud)";
         if (r.contains("DEVICE NOT VULNERABLE") || r.contains("failed to patch files"))
-            return "文件修补失败（内核可能已修补此漏洞）";
+            return zh ? "文件修补失败（内核可能已修补此漏洞）"
+                    : "File patching failed (kernel may already be patched)";
         if (r.contains("reading prefs failed"))
-            return "引导程序读取应用配置失败";
+            return zh ? "引导程序读取应用配置失败" : "Bootstrap failed to read app preferences";
         if (r.contains("disable modules failed"))
-            return "停用 KernelSU 模块失败";
+            return zh ? "停用 KernelSU 模块失败" : "Failed to disable KernelSU modules";
         if (r.contains("ksud nonzero exit"))
-            return "SU 守护进程（ksud）异常退出";
+            return zh ? "SU 守护进程（ksud）异常退出" : "SU daemon (ksud) exited with error";
         if (r.contains("vr disarm failed") || r.contains("auto-resolve failed"))
-            return "vr 探针拆除失败（自动解析未成功或偏移不匹配），已中止提权";
+            return zh ? "vr 探针拆除失败（自动解析未成功或偏移不匹配），已中止提权"
+                    : "vr probe disarm failed (auto-resolve failed or offset mismatch); exploit aborted";
         if (r.contains("check logcat") || r.contains("timeout"))
-            return "引导流程超时（模块未在时限内完成装载）";
+            return zh ? "引导流程超时（模块未在时限内完成装载）"
+                    : "Bootstrap timed out (module did not load in time)";
         if (r.contains("non-GKI") || r.contains("Can't parse kernel version"))
-            return "无法识别内核版本（非 GKI 设备）";
+            return zh ? "无法识别内核版本（非 GKI 设备）" : "Cannot parse kernel version (non-GKI device)";
         if (r.contains("Unsupported kernel"))
-            return "内核版本暂不支持";
-        if (r.isEmpty()) return "未知原因";
+            return zh ? "内核版本暂不支持" : "Unsupported kernel version";
+        if (r.isEmpty()) return zh ? "未知原因" : "Unknown reason";
         return r;
     }
 
-    /** Raw "ERROR - <reason>" text -> Chinese one-line advice. */
-    private static String zhFailAdvice(String raw) {
+    /** Raw "ERROR - <reason>" text -> localized one-line advice. */
+    private String formatFailAdvice(String raw) {
+        boolean zh = isChinese();
         String r = raw == null ? "" : raw.trim();
         if (r.contains("no SU manager selected"))
-            return "建议：先在 SU Manager 卡片选择你的管理器（需自带 ksud），再按运行";
+            return zh ? "建议：先在 SU Manager 卡片选择你的管理器（需自带 ksud），再按运行"
+                    : "Tip: Select your SU manager (with ksud) on the SU Manager card, then tap Start Root";
         if (r.contains("no longer installed") || r.contains("has no libksud.so")
                 || r.contains("no usable ksud binary"))
-            return "建议：换一个自带 ksud 的 SU 管理器（KernelSU / KernelSU-Next / SukiSU 等）后重试";
+            return zh ? "建议：换一个自带 ksud 的 SU 管理器（KernelSU / KernelSU-Next / SukiSU 等）后重试"
+                    : "Tip: Switch to an SU manager that ships ksud (KernelSU / KernelSU-Next / SukiSU) and retry";
         if (r.contains("reading prefs failed"))
-            return "建议：确认已在 SU Manager 卡片选择管理器后重试；反复失败请重启后再试";
+            return zh ? "建议：确认已在 SU Manager 卡片选择管理器后重试；反复失败请重启后再试"
+                    : "Tip: Confirm your selection on the SU Manager card and retry; reboot if it persists";
         if (r.contains("disable modules failed"))
-            return "建议：重启后重试；若怀疑某个模块导致崩溃，可先关闭 KernelSU Modules 开关再提权";
+            return zh ? "建议：重启后重试；若怀疑某个模块导致崩溃，可先关闭 KernelSU Modules 开关再提权"
+                    : "Tip: Reboot and retry; disable the KernelSU Modules switch if a module causes crashes";
         if (r.contains("ksud nonzero exit"))
-            return "建议：重启手机后重试；反复出现请保存运行日志反馈";
+            return zh ? "建议：重启手机后重试；反复出现请保存运行日志反馈"
+                    : "Tip: Reboot and retry; save and share the run log if this persists";
         if (r.contains("vr disarm failed") || r.contains("auto-resolve failed"))
-            return "建议：保持「自动获取 Vr 偏移」开启后重试；管理器未激活、内核无残留，可直接重试";
+            return zh ? "建议：保持「自动获取 Vr 偏移」开启后重试；管理器未激活、内核无残留，可直接重试"
+                    : "Tip: Keep Auto-resolve Vr Offset enabled and retry; manager is inactive and kernel is clean";
         if (r.contains("failed to patch files") || r.contains("DEVICE NOT VULNERABLE"))
-            return "建议：重启手机后重试一次；若再次失败，说明设备内核已修补此漏洞，无法提权";
+            return zh ? "建议：重启手机后重试一次；若再次失败，说明设备内核已修补此漏洞，无法提权"
+                    : "Tip: Reboot and retry once; repeated failure means the kernel has patched this vulnerability";
         if (r.contains("check logcat") || r.contains("timeout"))
-            return "建议：重启手机后重试；反复超时请保存运行日志反馈";
-        return "建议：重启手机后重试；反复失败请保存运行日志反馈";
+            return zh ? "建议：重启手机后重试；反复超时请保存运行日志反馈"
+                    : "Tip: Reboot and retry; save and share the run log if timeouts persist";
+        return zh ? "建议：重启手机后重试；反复失败请保存运行日志反馈"
+                : "Tip: Reboot and retry; save and share the run log if failures persist";
     }
 
     /** Header lines render big, white and bold; the rest is dimmed. */
     private boolean isHeader(String line) {
         return line.equals("SETUP") || line.equals("PATCHING")
                 || line.equals("EXPLOIT (PATCHING FILES)")
+                || line.equals("KERNEL INIT")
                 || line.equals("INIT") || line.equals("CLEANUP")
+                || line.equals("EXPLOIT SUCCESS")
+                || line.equals("EXPLOIT FAILED")
                 || line.equals("准备阶段") || line.equals("修补文件")
                 || line.equals("内核装载") || line.equals("清理恢复")
                 || line.equals("提权成功") || line.equals("提权失败")
@@ -617,9 +659,9 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         binding.switchModules.setChecked(!mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE)
                 .getBoolean("disable_modules", false));
         moduleRefresh = false;
-        binding.modulesSubtitle.setText(binding.switchModules.isChecked()
-                ? "已启用 - 下次提权生效"
-                : "已禁用 - 下次提权不加载模块");
+        binding.modulesSubtitle.setText(getString(binding.switchModules.isChecked()
+                ? R.string.modules_enabled
+                : R.string.modules_disabled));
         binding.switchModules.setOnCheckedChangeListener((btn, on) -> {
             if (moduleRefresh) return;
             btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -707,7 +749,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         String last = readLastLog();
         boolean hasLastLog = !last.isEmpty();
         if (hasLastLog) {
-            appendLog(zhLine(LOG_HEADER));
+            appendLog(formatLogLine(LOG_HEADER));
             for (String l : last.split("\n")) {
                 String t = stripHeader(l.trim());
                 // Skip stale headers, old result lines and duplicate header lines.
@@ -717,7 +759,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                         || t.equals(LOG_HEADER)) {
                     continue;
                 }
-                t = zhLine(t);
+                t = formatLogLine(t);
                 appendLog(t);
             }
         }
@@ -742,25 +784,25 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 && last.toLowerCase().contains("=== exploit failed");
         if (rootedNow || lastSuccess) {
             binding.twoStep.setSeg1(1f, "100%");
-            binding.twoStep.setSeg2(1f, "已验证", 0xFFFFFFFF);
+            binding.twoStep.setSeg2(1f, getString(R.string.status_verified), 0xFFFFFFFF);
         } else if (lastFailed) {
             setFailedState();
         }
 
         binding.btnRun.setOnClickListener(v -> {
             if (running) return;
-            // Two-tap confirmation: first tap arms ("再按一次确认"), second runs.
+            // Two-tap confirmation: first tap arms, second runs.
             if (!runArmed) {
                 runArmed = true;
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                binding.btnRun.setText("再按一次确认");
+                binding.btnRun.setText(R.string.btn_tap_confirm);
                 return;
             }
             runArmed = false;
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             running = true;
             binding.btnRun.setEnabled(false);
-            binding.btnRun.setText("执行中");
+            binding.btnRun.setText(R.string.btn_running);
             // Same dark greyed-out styling as the Rooted state.
             binding.btnRun.setTextColor(0xFF6E6E6E);
             binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(0xFF1F1F1F));
@@ -772,7 +814,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             createDeviceProtectedStorageContext()
                     .getSharedPreferences("dfroot", MODE_PRIVATE)
                     .edit().putBoolean("last_run_success", false).apply();
-            appendLog(zhLine(LOG_HEADER));
+            appendLog(formatLogLine(LOG_HEADER));
             binding.twoStep.reset();
             setCompactButton(true, false);
             updateLogVisibility();
@@ -819,7 +861,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             // -- Github Page row --
             TextView ghRow = new TextView(this);
             ghRow.setBackgroundResource(R.drawable.menu_row_highlight);
-            ghRow.setText("GitHub 页面");
+            ghRow.setText(R.string.menu_github);
             ghRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
             ghRow.setPadding((int) (20 * md), 0, 0, 0);
             ghRow.setTextColor(0xFFE8E8E8);
@@ -837,7 +879,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             exRow.setPadding((int) (20 * md), 0, 0, 0);
             TextView exText = new TextView(this);
             exRow.setBackgroundResource(R.drawable.menu_row_highlight);
-            exText.setText("专家模式");
+            exText.setText(R.string.menu_expert);
             exText.setTextColor(0xFFE8E8E8);
             exText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
             exRow.addView(exText);
@@ -864,13 +906,10 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             box.addView(exRow, new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
 
-            // -- Reset layout row (VIS5): this slot used to hold "Remove
-            //    KSU/KSUD", which never did anything useful. It now puts the
-            //    cards back in the shipped order and brings back every card the
-            //    user hid. --
+            // -- Reset layout row (VIS5) --
             TextView rlRow = new TextView(this);
             rlRow.setBackgroundResource(R.drawable.menu_row_highlight);
-            rlRow.setText("重置卡片布局");
+            rlRow.setText(R.string.menu_reset_layout);
             rlRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
             rlRow.setPadding((int) (20 * md), 0, 0, 0);
             rlRow.setTextColor(0xFFE8E8E8);
@@ -883,7 +922,29 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             box.addView(rlRow, new android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
 
-            // Width: content, but at least 210dp so the popup reads properly.
+            // -- Language switch row: shows "中文" in English, "English" in Chinese --
+            TextView langRow = new TextView(this);
+            langRow.setBackgroundResource(R.drawable.menu_row_highlight);
+            langRow.setText(R.string.menu_switch_language);
+            langRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+            langRow.setPadding((int) (20 * md), 0, 0, 0);
+            langRow.setTextColor(0xFFE8E8E8);
+            langRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            langRow.setOnClickListener(v2 -> {
+                v2.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (pwRef[0] != null) pwRef[0].dismiss();
+                if (running || vrExtractRunning) {
+                    Toast.makeText(this, R.string.toast_lang_switch_busy,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                CardLayoutStore.saveLanguage(mDeCtx, isChinese() ? "en" : "zh");
+                recreate();
+            });
+            box.addView(langRow, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (46 * md)));
+
+            // Width: content, but at least 190dp so the popup reads properly.
             box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
             int pw_w = Math.max(box.getMeasuredWidth(), (int) (190 * md));
 
@@ -913,6 +974,13 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
             sep2Lp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
             box.addView(sep2, 3, sep2Lp);
+            android.view.View sep3 = new android.view.View(this);
+            sep3.setBackgroundColor(0xFF3F3F3F);
+            android.widget.LinearLayout.LayoutParams sep3Lp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
+            sep3Lp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
+            box.addView(sep3, 5, sep3Lp);
 
             box.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
@@ -977,14 +1045,120 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // Run stays locked until an SU manager is selected (and, after a failed
         // run, until the device has been rebooted).
         updateRunButton();
+
+        if (CardLayoutStore.loadLanguage(mDeCtx) == null) {
+            showFirstLaunchLanguageDialog();
+        }
+    }
+
+    /** First-launch language picker matching the dark OneUI popup aesthetic.
+     *  Dismissing defaults to English and records the choice in dfroot_ui. */
+    private void showFirstLaunchLanguageDialog() {
+        float md = getResources().getDisplayMetrics().density;
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackgroundResource(R.drawable.popup_bg);
+        box.setPadding(0, (int) (8 * md), 0, (int) (8 * md));
+
+        TextView title = new TextView(this);
+        title.setText(R.string.lang_dialog_title);
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding((int) (22 * md), (int) (14 * md), (int) (22 * md), (int) (12 * md));
+        box.addView(title, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        android.widget.LinearLayout.LayoutParams sepLp =
+                new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
+        sepLp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
+
+        android.view.View sepTop = new android.view.View(this);
+        sepTop.setBackgroundColor(0xFF3F3F3F);
+        box.addView(sepTop, sepLp);
+
+        TextView enRow = new TextView(this);
+        enRow.setBackgroundResource(R.drawable.menu_row_highlight);
+        enRow.setText(R.string.lang_option_en);
+        enRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+        enRow.setPadding((int) (22 * md), 0, (int) (22 * md), 0);
+        enRow.setTextColor(0xFFE8E8E8);
+        enRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        enRow.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            CardLayoutStore.saveLanguage(mDeCtx, "en");
+            dialog.dismiss();
+        });
+        box.addView(enRow, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (48 * md)));
+
+        android.view.View sepMid = new android.view.View(this);
+        sepMid.setBackgroundColor(0xFF3F3F3F);
+        android.widget.LinearLayout.LayoutParams sepMidLp =
+                new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) md));
+        sepMidLp.setMargins((int) (20 * md), 0, (int) (20 * md), 0);
+        box.addView(sepMid, sepMidLp);
+
+        TextView zhRow = new TextView(this);
+        zhRow.setBackgroundResource(R.drawable.menu_row_highlight);
+        zhRow.setText(R.string.lang_option_zh);
+        zhRow.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+        zhRow.setPadding((int) (22 * md), 0, (int) (22 * md), 0);
+        zhRow.setTextColor(0xFFE8E8E8);
+        zhRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        zhRow.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            CardLayoutStore.saveLanguage(mDeCtx, "zh");
+            dialog.dismiss();
+            recreate();
+        });
+        box.addView(zhRow, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (int) (48 * md)));
+
+        box.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 26 * md);
+            }
+        });
+        box.setClipToOutline(true);
+
+        dialog.setContentView(box);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnCancelListener(d -> {
+            if (CardLayoutStore.loadLanguage(mDeCtx) == null) {
+                CardLayoutStore.saveLanguage(mDeCtx, "en");
+            }
+        });
+
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                    android.graphics.Color.TRANSPARENT));
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int width = Math.min((int) (300 * md), (int) (screenW * 0.82f));
+            w.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
     }
 
     /** Expert mode off: the autorun card is inaccessible - greyed text and
      *  disabled toggles, titles suffixed with (Expert). */
     private void applyExpertMode() {
         boolean ok = expertMode;
-        binding.tvAutorunTitle.setText(ok ? "开机自启" : "开机自启 (专家)");
-        binding.tvRebootTitle.setText(ok ? "自动软重启" : "自动软重启 (专家)");
+        binding.tvAutorunTitle.setText(ok
+                ? R.string.card_autorun_title
+                : R.string.card_autorun_expert_title);
+        binding.tvRebootTitle.setText(ok
+                ? R.string.card_soft_reboot_title
+                : R.string.card_soft_reboot_expert_title);
         binding.tvAutorunTitle.setTextColor(ok ? 0xFFFFFFFF : 0xFF6E6E6E);
         binding.tvAutorunDesc.setTextColor(ok ? 0xFF9E9E9E : 0xFF5A5A5A);
         binding.tvRebootTitle.setTextColor(ok ? 0xFFFFFFFF : 0xFF6E6E6E);
@@ -1093,7 +1267,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             b.setImageTintList(ColorStateList.valueOf(0xFF3A3A3C));
             b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
             b.setPadding(0, 0, 0, 0);
-            b.setContentDescription("隐藏卡片");
+            b.setContentDescription(getString(R.string.cd_hide_card));
             // Above the lifted card (18dp), below the menu dim layer (30dp).
             b.setElevation(26 * md);
             b.setVisibility(View.GONE);
@@ -1264,7 +1438,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // stack puts it there on the next frame.
         updateLogVisibility();
         saveCardLayout();
-        Toast.makeText(this, "卡片布局已重置", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.toast_layout_reset, Toast.LENGTH_SHORT).show();
     }
 
     /** Write the stack order and the hidden flags to dfroot_ui. */
@@ -1315,9 +1489,9 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private void applyVrState(boolean on, boolean animate) {
         SharedPreferences sp = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
         sp.edit().putBoolean("vr_disarm", on).apply();
-        binding.vrSubtitle.setText(on
-                ? "开启 - 提权时零写 funcs 拆除探针（拉起管理器前）"
-                : "关闭 - 不动 sys_exit 探针");
+        binding.vrSubtitle.setText(getString(on
+                ? R.string.vr_on_subtitle
+                : R.string.vr_off_subtitle));
         View extractBtn = binding.vrExtractBtn;
         // The auto-resolve row only exists while vr disarm is on.
         binding.vrAutoRow.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -1400,10 +1574,10 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                     String line = null;
                     if (phase == 0) {
                         int mb = (int) (done >> 20), totMb = (int) (total >> 20);
-                        if (mb != mark) line = "extract: 下载 " + mb + "/" + totMb + " MB";
+                        if (mb != mark) line = getString(R.string.log_extract_download, mb, totMb);
                     } else {
                         int pct = (int) (done * 100 / total);
-                        if (pct != mark) line = "extract: 解包 " + pct + "%";
+                        if (pct != mark) line = getString(R.string.log_extract_unpack, pct);
                     }
                     if (line != null) {
                         vrLastLoggedMark = phase == 0 ? (int) (done >> 20)
@@ -1419,23 +1593,26 @@ public class MainActivity extends AppCompatActivity implements IReporter {
 
     private void showVrExtractDialog() {
         if (vrExtractRunning) {
-            Toast.makeText(this, "解析进行中…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_extract_in_progress, Toast.LENGTH_SHORT).show();
             return;
         }
-        CharSequence[] items = {"OTA 链接（zip / payload.bin 直链）", "选择本地 boot.img"};
+        CharSequence[] items = {
+                getString(R.string.vr_extract_opt_ota),
+                getString(R.string.vr_extract_opt_file)
+        };
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("解析 Vr 偏移")
+                .setTitle(R.string.vr_extract_dialog_title)
                 .setItems(items, (d, which) -> {
                     if (which == 0) promptVrUrl();
                     else pickVrFile();
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.btn_cancel, null)
                 .show();
     }
 
     private void promptVrUrl() {
         android.widget.EditText et = new android.widget.EditText(this);
-        et.setHint("https://…（OTA zip 或 payload.bin 直链）");
+        et.setHint(R.string.vr_ota_url_hint);
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         et.setSingleLine(true);
@@ -1445,20 +1622,20 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // theme and can render light, where forced white text vanished.
         et.setText(prefs().getString("vr_ota_url", ""));
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("OTA 链接")
+                .setTitle(R.string.vr_ota_dialog_title)
                 .setView(et)
-                .setPositiveButton("解析", (d, w) -> {
+                .setPositiveButton(R.string.btn_extract, (d, w) -> {
                     String url = et.getText().toString().trim();
                     if (url.startsWith("http://") || url.startsWith("https://")) {
                         mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE)
                                 .edit().putString("vr_ota_url", url).apply();
                         runVrExtract(url);
                     } else {
-                        Toast.makeText(this, "不是有效的 http(s) 链接",
+                        Toast.makeText(this, R.string.toast_invalid_url,
                                 Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.btn_cancel, null)
                 .show();
     }
 
@@ -1490,7 +1667,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 }
                 runVrExtract(out.getAbsolutePath());
             } catch (Exception e) {
-                mMain.post(() -> appendLog("extract: 读取文件失败 - " + e.getMessage()));
+                mMain.post(() -> appendLog(getString(R.string.log_extract_read_fail, e.getMessage())));
             }
         });
     }
@@ -1499,14 +1676,16 @@ public class MainActivity extends AppCompatActivity implements IReporter {
      *  the funcs-offset input on success. */
     private void runVrExtract(String input) {
         if (vrExtractRunning) {
-            mMain.post(() -> appendLog("extract: 已有解析任务在跑"));
+            mMain.post(() -> appendLog(getString(R.string.log_extract_already_running)));
             return;
         }
         vrExtractRunning = true;
         vrLastLoggedMark = -1;
         boolean url = input.startsWith("http://") || input.startsWith("https://");
         mMain.post(() -> {
-            appendLog("extract: 开始解析 " + (url ? "OTA 链接" : "本地镜像"));
+            appendLog(getString(url
+                    ? R.string.log_extract_start_ota
+                    : R.string.log_extract_start_local));
             mMain.postDelayed(vrProgressTick, 300);
         });
         mExec.execute(() -> {
@@ -1537,14 +1716,15 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 saveVrOffset(String.valueOf(member));
                 binding.vrOffsetInput.setTextColor(0xFFB9F6CA);
                 vrRefresh = false;
-                appendLog("extract: funcs 偏移=" + member + " (" + release + ")");
-                Toast.makeText(this, "解析成功：funcs 偏移 " + member,
+                appendLog(getString(R.string.log_extract_success, member, release));
+                Toast.makeText(this, getString(R.string.toast_extract_success, member),
                         Toast.LENGTH_LONG).show();
                 return;
             }
-            appendLog("extract: 失败 - " + o.optString("error", "未知错误"));
+            appendLog(getString(R.string.log_extract_fail,
+                    o.optString("error", getString(R.string.err_unknown))));
         } catch (Exception e) {
-            appendLog("extract: 失败 - 返回异常: " + json);
+            appendLog(getString(R.string.log_extract_bad_resp, json));
         }
     }
 
@@ -1554,12 +1734,11 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         if (on) ed.remove("disable_modules");
         else ed.putBoolean("disable_modules", true);
         ed.apply();
-        binding.modulesSubtitle.setText(on
-                ? "已启用 - 下次提权生效"
-                : "已禁用 - 下次提权不加载模块");
+        binding.modulesSubtitle.setText(getString(on
+                ? R.string.modules_enabled
+                : R.string.modules_disabled));
         Toast.makeText(this,
-                on ? "KSU 模块已启用 - 下次提权生效"
-                        : "KSU 模块已禁用 - 下次提权生效",
+                on ? R.string.toast_modules_enabled : R.string.toast_modules_disabled,
                 Toast.LENGTH_SHORT).show();
     }
 
@@ -1646,7 +1825,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
 
     private void applySuManagerSubtitle() {
         binding.suManagerSubtitle.setText(suManagerPkg == null
-                ? "未选择 - 必需"
+                ? getString(R.string.su_manager_unselected)
                 : suManagerLabel + "  (" + suManagerPkg + ")");
         binding.suManagerSubtitle.setTextColor(suManagerPkg == null
                 ? 0xFFE57373 : 0xFF9E9E9E);
@@ -1676,7 +1855,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // Never probe from the click handler: the first scan of a device with
         // several multi-megabyte managers takes long enough to freeze the UI.
         if (suManagers == null) {
-            Toast.makeText(this, "正在扫描已安装的管理器…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_scanning_managers, Toast.LENGTH_SHORT).show();
             scanSuManagersInBackground(this::showSuManagerPopup);
             return;
         }
@@ -1694,7 +1873,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
 
         if (apps.isEmpty()) {
             TextView none = new TextView(this);
-            none.setText("未发现自带 ksud 的应用");
+            none.setText(R.string.su_manager_none_found);
             none.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
             none.setPadding((int) (20 * md), (int) (12 * md), (int) (20 * md), (int) (12 * md));
             none.setTextColor(0xFF6E6E6E);
@@ -1821,7 +2000,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         }
         boolean ok = suManagerPkg != null;
         binding.btnRun.setEnabled(ok);
-        binding.btnRun.setText("开始提权");
+        binding.btnRun.setText(R.string.btn_start_root);
         binding.btnRun.setTextColor(ok ? 0xFFE0E0E0 : 0xFF6E6E6E);
         binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(ok ? 0xFF7A7A7A : 0xFF1F1F1F));
         ((com.google.android.material.button.MaterialButton) binding.btnRun)
@@ -1890,10 +2069,10 @@ public class MainActivity extends AppCompatActivity implements IReporter {
     private void setFailedState() {
         failedRun = true;
         binding.twoStep.setFailed(true);
-        binding.twoStep.setSeg1(seg1, "失败");
-        binding.twoStep.setSeg2(1f, "请重启", 0xFFE57373);
+        binding.twoStep.setSeg1(seg1, getString(R.string.status_failed));
+        binding.twoStep.setSeg2(1f, getString(R.string.status_please_reboot), 0xFFE57373);
         binding.btnRun.setEnabled(false);
-        binding.btnRun.setText("开始提权");
+        binding.btnRun.setText(R.string.btn_start_root);
         binding.btnRun.setTextColor(0xFF6E6E6E);
         binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(0xFF1F1F1F));
         ((com.google.android.material.button.MaterialButton) binding.btnRun)
@@ -1910,7 +2089,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         int bg = (rooted || !ok) ? 0xFF1F1F1F : 0xFF7A7A7A;
         int stroke = (rooted || !ok) ? 0xFF1F1F1F : 0xFFA6A6A6;
         binding.btnRun.setEnabled(ok);
-        binding.btnRun.setText(rooted ? "已 Root" : "开始提权");
+        binding.btnRun.setText(rooted ? R.string.btn_rooted : R.string.btn_start_root);
         binding.btnRun.setTextColor(fg);
         binding.btnRun.setBackgroundTintList(ColorStateList.valueOf(bg));
         ((com.google.android.material.button.MaterialButton) binding.btnRun)
@@ -2053,12 +2232,12 @@ public class MainActivity extends AppCompatActivity implements IReporter {
      *  hardcoded package list that no longer matches reality. */
     private void openKsu() {
         if (suManagerPkg == null) {
-            Toast.makeText(this, "未选择 SU 管理器", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_no_su_manager, Toast.LENGTH_SHORT).show();
             return;
         }
         Intent launch = getPackageManager().getLaunchIntentForPackage(suManagerPkg);
         if (launch == null) {
-            Toast.makeText(this, suManagerPkg + " cannot be launched",
+            Toast.makeText(this, getString(R.string.toast_cannot_launch_pkg, suManagerPkg),
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -2112,12 +2291,16 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // Vr disarm requested but no offset available (manual mode, empty
         // field, auto off): refusing is the point - running with the probe
         // armed gets the manager killed by vr and wedges the kernel.
+        boolean zh = isChinese();
         if (sp.getBoolean("vr_disarm", false)
                 && !sp.getBoolean("vr_auto", true)
                 && sp.getString("vr_off", "").trim().isEmpty()) {
             report("\n=== exploit failed: vr disarm failed ===\n");
-            report("\n失败原因：Vr 拆除已开启，但手动偏移为空\n"
-                    + "建议：打开「自动获取 Vr 偏移」，或在 Vr 卡输入偏移后重试\n");
+            report(zh
+                    ? "\n失败原因：Vr 拆除已开启，但手动偏移为空\n"
+                      + "建议：打开「自动获取 Vr 偏移」，或在 Vr 卡输入偏移后重试\n"
+                    : "\nReason: Vr disarm is enabled, but manual offset is empty\n"
+                      + "Tip: Enable Auto-resolve Vr Offset or enter an offset on the Vr card\n");
             mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE)
                     .edit().putBoolean("last_run_success", false).apply();
             mMain.post(() -> {
@@ -2138,13 +2321,17 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                         : rc == 4 ? "vr disarm failed"
                         : "failed to patch files";
                 // The "=== exploit failed ===" line is protocol: state restore
-                // greps for it. The Chinese block below is display-only.
+                // greps for it.
                 report("\n=== exploit failed: " + why + " ===\n");
-                report("\n失败原因：" + zhFailReason(why)
-                        + "\n" + zhFailAdvice(why) + "\n");
+                report(zh
+                        ? "\n失败原因：" + formatFailReason(why) + "\n" + formatFailAdvice(why) + "\n"
+                        : "\nReason: " + formatFailReason(why) + "\n" + formatFailAdvice(why) + "\n");
             } else {
-                report("\n提权成功：内核模块已装载，SU 守护进程已启动。\n"
-                        + "说明：本次 root 为临时性，重启后自动恢复原状。\n");
+                report(zh
+                        ? "\n提权成功：内核模块已装载，SU 守护进程已启动。\n"
+                          + "说明：本次 root 为临时性，重启后自动恢复原状。\n"
+                        : "\nSuccess: kernel module loaded and SU daemon started.\n"
+                          + "Note: root is temporary and resets on reboot.\n");
             }
             // Vr auto-resolve readback: the ko writes the resolved funcs
             // offset (or "fail") into our DE files dir via the UMH shell.
@@ -2166,21 +2353,29 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                         SharedPreferences vrSp = mDeCtx
                                 .getSharedPreferences("dfroot", MODE_PRIVATE);
                         String oldv = vrSp.getString("vr_off", "").trim();
-                        boolean changed = !oldv.equals(String.valueOf(v));
+                        String resolvedVal = String.valueOf(v);
+                        boolean changed = !oldv.equals(resolvedVal);
                         if (changed) {
-                            vrSp.edit().putString("vr_off", String.valueOf(v)).apply();
-                            binding.vrOffsetInput.setText(String.valueOf(v));
+                            vrSp.edit().putString("vr_off", resolvedVal).apply();
+                            mMain.post(() -> binding.vrOffsetInput.setText(resolvedVal));
                         }
-                        report(changed
-                                ? "\n✓ vr 偏移已自动解析：" + v + "（0x"
-                                  + Long.toHexString(v) + "），已更正本地值\n"
-                                : "\n✓ vr 偏移已自动解析：" + v + "（0x"
-                                  + Long.toHexString(v) + "），与本地值一致\n");
+                        String hexV = Long.toHexString(v);
+                        if (zh) {
+                            report(changed
+                                    ? "\n✓ vr 偏移已自动解析：" + v + "（0x" + hexV + "），已更正本地值\n"
+                                    : "\n✓ vr 偏移已自动解析：" + v + "（0x" + hexV + "），与本地值一致\n");
+                        } else {
+                            report(changed
+                                    ? "\n✓ vr offset auto-resolved: " + v + " (0x" + hexV + "), saved value updated\n"
+                                    : "\n✓ vr offset auto-resolved: " + v + " (0x" + hexV + "), matches saved value\n");
+                        }
                         vf.delete();
                     } else if (c.equals("fail")) {
-                        report("\n✗ vr 偏移自动解析失败：提权已中止，管理器未激活，"
-                                + "内核无残留。\n"
-                                + "建议：保存运行日志反馈；重试或重启后再试。\n");
+                        report(zh
+                                ? "\n✗ vr 偏移自动解析失败：提权已中止，管理器未激活，内核无残留。\n"
+                                  + "建议：保存运行日志反馈；重试或重启后再试。\n"
+                                : "\n✗ vr offset auto-resolve failed: exploit aborted, manager inactive, kernel clean.\n"
+                                  + "Tip: Save and share the run log; retry or reboot and try again.\n");
                         vf.delete();
                     }
                 } catch (Exception ignore) { }
@@ -2190,15 +2385,18 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         } catch (Exception e) {
             Log.e(TAG, "exploit exception", e);
             report("\nexception: " + e + "\n");
-            report("\n失败原因：运行异常（" + e.getClass().getSimpleName() + "）\n"
-                    + "建议：重启手机后重试；反复失败请保存运行日志反馈\n");
+            report(zh
+                    ? "\n失败原因：运行异常（" + e.getClass().getSimpleName() + "）\n"
+                      + "建议：重启手机后重试；反复失败请保存运行日志反馈\n"
+                    : "\nReason: runtime exception (" + e.getClass().getSimpleName() + ")\n"
+                      + "Tip: Reboot and retry; save and share the run log if failures persist\n");
         } finally {
             mMain.post(() -> {
                 running = false;
                 boolean rooted = new File("/dev/df").exists();
                 if (rooted) {
                     setRootedState(true);
-                    binding.twoStep.setSeg2(1f, "已验证", 0xFFFFFFFF);
+                    binding.twoStep.setSeg2(1f, getString(R.string.status_verified), 0xFFFFFFFF);
                 } else {
                     setFailedState();
                     setRootedState(false);
@@ -2212,7 +2410,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
-            Toast.makeText(this, "未找到浏览器", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_no_browser, Toast.LENGTH_SHORT).show();
         }
     }
 

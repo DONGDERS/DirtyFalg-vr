@@ -22,6 +22,7 @@ final class CardLayoutStore {
     private static final String PREFS = "dfroot_ui";
     private static final String KEY_ORDER = "card_order";
     private static final String KEY_HIDDEN = "card_hidden";
+    private static final String KEY_LANG = "app_lang";
     private static final String SEP = ",";
 
     private CardLayoutStore() {
@@ -51,6 +52,17 @@ final class CardLayoutStore {
 
     static void saveHidden(Context deCtx, List<String> hidden) {
         prefs(deCtx).edit().putString(KEY_HIDDEN, join(hidden)).apply();
+    }
+
+    /** Returns "en", "zh", or null when the user has not chosen yet. */
+    static String loadLanguage(Context deCtx) {
+        String lang = prefs(deCtx).getString(KEY_LANG, null);
+        if ("en".equals(lang) || "zh".equals(lang)) return lang;
+        return null;
+    }
+
+    static void saveLanguage(Context deCtx, String lang) {
+        prefs(deCtx).edit().putString(KEY_LANG, "zh".equals(lang) ? "zh" : "en").apply();
     }
 
     private static SharedPreferences prefs(Context deCtx) {

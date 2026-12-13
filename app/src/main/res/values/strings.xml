@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">DirtyFrag</string>
+
+    <!-- Toolbar & menus -->
+    <string name="cd_menu">Menu</string>
+    <string name="cd_select">Select</string>
+    <string name="cd_hide_card">Hide card</string>
+    <string name="cd_open_su_manager">Open SU Manager</string>
+    <string name="cd_save_log">Save log to Downloads</string>
+
+    <string name="menu_github">GitHub Page</string>
+    <string name="menu_expert">Expert Mode</string>
+    <string name="menu_reset_layout">Reset Card Layout</string>
+    <string name="menu_switch_language">中文</string>
+    <string name="toast_lang_switch_busy">Cannot switch language while running</string>
+
+    <!-- First-launch language picker -->
+    <string name="lang_dialog_title">Choose Language / 选择语言</string>
+    <string name="lang_option_en" translatable="false">English</string>
+    <string name="lang_option_zh" translatable="false">中文</string>
+
+    <!-- Cards -->
+    <string name="card_su_manager_title">SU Manager</string>
+    <string name="su_manager_unselected">Not selected - required</string>
+
+    <string name="card_autorun_title">Autorun</string>
+    <string name="card_autorun_expert_title">Autorun (Expert)</string>
+    <string name="card_autorun_desc">Auto-root after boot</string>
+
+    <string name="card_soft_reboot_title">Auto Soft Reboot</string>
+    <string name="card_soft_reboot_expert_title">Auto Soft Reboot (Expert)</string>
+    <string name="card_soft_reboot_desc">Soft reboot after root succeeds</string>
+
+    <string name="card_modules_title">KernelSU Modules</string>
+    <string name="modules_enabled">Enabled - active on next root</string>
+    <string name="modules_disabled">Disabled - skipped on next root</string>
+    <string name="toast_modules_enabled">KSU modules enabled - active on next root</string>
+    <string name="toast_modules_disabled">KSU modules disabled - active on next root</string>
+
+    <string name="card_vr_title">Disarm Vr Probe</string>
+    <string name="vr_on_subtitle">On - zero funcs on root (before manager)</string>
+    <string name="vr_off_subtitle">Off - leave sys_exit probe intact</string>
+    <string name="vr_auto_title">Auto-resolve Vr Offset</string>
+    <string name="vr_offset_hint">funcs offset (decimal or 0x hex, e.g. 72 / 0x48)</string>
+    <string name="vr_extract_btn">Extract Offset from Boot.img / OTA URL</string>
+
+    <string name="card_log_title">Show Full Log</string>
+    <string name="card_log_desc">Show scrollable full log</string>
+
+    <!-- Bottom controls & progress -->
+    <string name="btn_start_root">Start Root</string>
+    <string name="btn_tap_confirm">Tap again to confirm</string>
+    <string name="btn_running">Running</string>
+    <string name="btn_rooted">Rooted</string>
+    <string name="btn_open">Open</string>
+
+    <string name="status_waiting">Waiting</string>
+    <string name="status_verifying">Verifying</string>
+    <string name="status_verification">Verification</string>
+    <string name="status_verified">Verified</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_please_reboot">Please reboot</string>
+
+    <!-- Popups & toasts -->
+    <string name="toast_layout_reset">Card layout reset</string>
+    <string name="toast_scanning_managers">Scanning installed managers…</string>
+    <string name="su_manager_none_found">No app with ksud found</string>
+    <string name="toast_no_su_manager">No SU manager selected</string>
+    <string name="toast_cannot_launch_pkg">%1$s cannot be launched</string>
+    <string name="toast_no_browser">No browser found</string>
+
+    <!-- Vr extractor -->
+    <string name="toast_extract_in_progress">Extraction in progress…</string>
+    <string name="vr_extract_dialog_title">Extract Vr Offset</string>
+    <string name="vr_extract_opt_ota">OTA URL (zip / payload.bin direct link)</string>
+    <string name="vr_extract_opt_file">Pick local boot.img</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="vr_ota_dialog_title">OTA URL</string>
+    <string name="vr_ota_url_hint">https://… (OTA zip or payload.bin link)</string>
+    <string name="btn_extract">Extract</string>
+    <string name="toast_invalid_url">Not a valid http(s) URL</string>
+    <string name="log_extract_download">extract: downloading %1$d/%2$d MB</string>
+    <string name="log_extract_unpack">extract: unpacking %1$d%%</string>
+    <string name="log_extract_read_fail">extract: failed to read file - %1$s</string>
+    <string name="log_extract_already_running">extract: task already running</string>
+    <string name="log_extract_start_ota">extract: starting OTA URL</string>
+    <string name="log_extract_start_local">extract: starting local image</string>
+    <string name="log_extract_success">extract: funcs offset=%1$d (%2$s)</string>
+    <string name="toast_extract_success">Extracted: funcs offset %1$d</string>
+    <string name="log_extract_fail">extract: failed - %1$s</string>
+    <string name="err_unknown">unknown error</string>
+    <string name="log_extract_bad_resp">extract: failed - invalid response: %1$s</string>
+</resources>

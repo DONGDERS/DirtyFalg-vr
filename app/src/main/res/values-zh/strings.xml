@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cd_menu">菜单</string>
+    <string name="cd_select">选择</string>
+    <string name="cd_hide_card">隐藏卡片</string>
+    <string name="cd_open_su_manager">打开 SU 管理器</string>
+    <string name="cd_save_log">保存日志到 Downloads</string>
+
+    <string name="menu_github">GitHub 页面</string>
+    <string name="menu_expert">专家模式</string>
+    <string name="menu_reset_layout">重置卡片布局</string>
+    <string name="menu_switch_language">English</string>
+    <string name="toast_lang_switch_busy">运行中无法切换语言</string>
+
+    <string name="card_su_manager_title">SU 管理器</string>
+    <string name="su_manager_unselected">未选择 - 必需</string>
+
+    <string name="card_autorun_title">开机自启</string>
+    <string name="card_autorun_expert_title">开机自启 (专家)</string>
+    <string name="card_autorun_desc">开机后自动执行提权</string>
+
+    <string name="card_soft_reboot_title">自动软重启</string>
+    <string name="card_soft_reboot_expert_title">自动软重启 (专家)</string>
+    <string name="card_soft_reboot_desc">Root 成功后软重启</string>
+
+    <string name="card_modules_title">KernelSU 模块</string>
+    <string name="modules_enabled">已启用 - 下次提权生效</string>
+    <string name="modules_disabled">已禁用 - 下次提权不加载模块</string>
+    <string name="toast_modules_enabled">KSU 模块已启用 - 下次提权生效</string>
+    <string name="toast_modules_disabled">KSU 模块已禁用 - 下次提权生效</string>
+
+    <string name="card_vr_title">去除 Vr 探针</string>
+    <string name="vr_on_subtitle">开启 - 提权时零写 funcs 拆除探针（拉起管理器前）</string>
+    <string name="vr_off_subtitle">关闭 - 不动 sys_exit 探针</string>
+    <string name="vr_auto_title">自动获取 Vr 偏移</string>
+    <string name="vr_offset_hint">funcs 偏移（十进制或 0x 十六进制，如 72 / 0x48）</string>
+    <string name="vr_extract_btn">从 Boot.img / OTA 链接解析偏移</string>
+
+    <string name="card_log_title">显示完整日志</string>
+    <string name="card_log_desc">显示可滚动的完整日志</string>
+
+    <string name="btn_start_root">开始提权</string>
+    <string name="btn_tap_confirm">再按一次确认</string>
+    <string name="btn_running">执行中</string>
+    <string name="btn_rooted">已 Root</string>
+    <string name="btn_open">打开</string>
+
+    <string name="status_waiting">等待中</string>
+    <string name="status_verifying">验证中</string>
+    <string name="status_verification">验证中</string>
+    <string name="status_verified">已验证</string>
+    <string name="status_failed">失败</string>
+    <string name="status_please_reboot">请重启</string>
+
+    <string name="toast_layout_reset">卡片布局已重置</string>
+    <string name="toast_scanning_managers">正在扫描已安装的管理器…</string>
+    <string name="su_manager_none_found">未发现自带 ksud 的应用</string>
+    <string name="toast_no_su_manager">未选择 SU 管理器</string>
+    <string name="toast_cannot_launch_pkg">无法启动 %1$s</string>
+    <string name="toast_no_browser">未找到浏览器</string>
+
+    <string name="toast_extract_in_progress">解析进行中…</string>
+    <string name="vr_extract_dialog_title">解析 Vr 偏移</string>
+    <string name="vr_extract_opt_ota">OTA 链接（zip / payload.bin 直链）</string>
+    <string name="vr_extract_opt_file">选择本地 boot.img</string>
+    <string name="btn_cancel">取消</string>
+    <string name="vr_ota_dialog_title">OTA 链接</string>
+    <string name="vr_ota_url_hint">https://…（OTA zip 或 payload.bin 直链）</string>
+    <string name="btn_extract">解析</string>
+    <string name="toast_invalid_url">不是有效的 http(s) 链接</string>
+    <string name="log_extract_download">extract: 下载 %1$d/%2$d MB</string>
+    <string name="log_extract_unpack">extract: 解包 %1$d%%</string>
+    <string name="log_extract_read_fail">extract: 读取文件失败 - %1$s</string>
+    <string name="log_extract_already_running">extract: 已有解析任务在跑</string>
+    <string name="log_extract_start_ota">extract: 开始解析 OTA 链接</string>
+    <string name="log_extract_start_local">extract: 开始解析 本地镜像</string>
+    <string name="log_extract_success">extract: funcs 偏移=%1$d (%2$s)</string>
+    <string name="toast_extract_success">解析成功：funcs 偏移 %1$d</string>
+    <string name="log_extract_fail">extract: 失败 - %1$s</string>
+    <string name="err_unknown">未知错误</string>
+    <string name="log_extract_bad_resp">extract: 失败 - 返回异常: %1$s</string>
+</resources>
