@@ -30,8 +30,8 @@ public class TwoStepProgressView extends View {
 
     private float seg1 = 0f;
     private float seg2 = 0f;
-    private String leftLabel = "等待中";
-    private String rightLabel = "验证中";
+    private String leftLabel;
+    private String rightLabel;
     private int rightColor = 0xFF8E8E8E;
     private boolean failed;
     private float greyMix = 0f;
@@ -42,6 +42,8 @@ public class TwoStepProgressView extends View {
     public TwoStepProgressView(Context context, AttributeSet attrs) {
         super(context, attrs);
         textPaint.setTextAlign(Paint.Align.CENTER);
+        leftLabel = context.getString(R.string.status_waiting);
+        rightLabel = context.getString(R.string.status_verifying);
     }
 
     /** @param p 0..1 */
@@ -55,7 +57,8 @@ public class TwoStepProgressView extends View {
         seg2 = clamp(p);
         rightLabel = label;
         rightColor = labelColor;
-        if ("已验证".equals(label) && seg1 >= 1f) {
+        String verified = getContext().getString(R.string.status_verified);
+        if (verified.equals(label) && seg1 >= 1f) {
             scheduleGreyOut();
         } else {
             cancelGreyOut();
@@ -73,8 +76,8 @@ public class TwoStepProgressView extends View {
     public void reset() {
         cancelGreyOut();
         failed = false;
-        setSeg1(0f, "等待中");
-        setSeg2(0f, "验证中", 0xFFFFFFFF);
+        setSeg1(0f, getContext().getString(R.string.status_waiting));
+        setSeg2(0f, getContext().getString(R.string.status_verifying), 0xFFFFFFFF);
     }
 
     /** When the bar reaches 100% + Verified, ease the fill from blue to grey
